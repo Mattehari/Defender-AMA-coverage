@@ -1,4 +1,4 @@
-# AMA vs Defender Coverage Workbook
+# AMA vs Defender Coverage Workbooks
 
 ## Overview
 
@@ -11,8 +11,6 @@ Use it to find devices that are missing Defender onboarding, are not reporting A
 
 ## Key features and use cases
 
-The full **Log Analytics (Sentinel)** mode provides:
-
 - **Coverage analysis:** identify MDE-only, AMA-only, and combined coverage to prioritize onboarding and telemetry remediation.
 - **Log-ingestion checks:** verify Windows `SecurityEvent` and Linux `Syslog` data, with last heartbeat and log timestamps for freshness.
 - **Summary tiles and endpoint matrix:** review counts and investigate individual devices.
@@ -20,53 +18,76 @@ The full **Log Analytics (Sentinel)** mode provides:
 - **VM and DCR correlation:** compare reported telemetry with AMA extension information and DCR assignments to troubleshoot collection gaps.
 - **Export:** use the workbook's export options for reporting and follow-up.
 
-For the distinction between telemetry and extension installation, see [Understanding the results](#understanding-the-results). The limited Advanced Hunting mode does not provide all of these capabilities.
+For the distinction between telemetry and extension installation, see [Understanding the results](#understanding-the-results).
 
-## Data source modes (Log Analytics vs Advanced Hunting)
+## Choose a workbook
 
-The **Data source** filter selects the coverage view in [Defender_vs_AMA.json](Defender_vs_AMA.json).
+| File | Status | Data sources |
+|------|--------|--------------|
+| [Defender_vs_AMA.json](Defender_vs_AMA.json) | Existing workbook / fallback; unchanged by the native XDR addition | Use **Log Analytics (Sentinel)** mode with `DeviceInfo`, `Heartbeat`, `SecurityEvent`, and `Syslog` in the Sentinel workspace. |
+| [Defender_vs_AMA_NativeXDR.json](Defender_vs_AMA_NativeXDR.json) | **Preview / opt-in** | Native Defender XDR `DeviceInfo` plus `Heartbeat`, `SecurityEvent`, and `Syslog` from the selected Sentinel workspace. No Defender data ingestion into Log Analytics is required. |
 
-| Mode | Coverage view | When to use |
-|------|---------------|-------------|
-| **Log Analytics (Sentinel)** *(default)* | One coverage matrix correlates `DeviceInfo`, `Heartbeat`, `SecurityEvent`, and `Syslog`, with summary tiles and a merged DCR view. | Defender XDR data is ingested into the selected Sentinel workspace. |
-| **Advanced Hunting (Defender XDR)** | Separate Defender inventory and Sentinel telemetry tables for manual comparison. | An alternative view when Defender XDR data is not ingested into Sentinel, subject to the limitations below. |
+> [!WARNING]
+> The native XDR preview has not yet been broadly validated in production. Import it as a **separate workbook** and keep your existing deployment as a fallback.
 
-The Advanced Hunting mode in this version is the older split-table implementation, not a full native equivalent of the Log Analytics dashboard. See [Troubleshooting and limitations](#troubleshooting-and-limitations) before choosing it.
+The existing workbook's older, limited Advanced Hunting mode is unchanged. Use the separate preview file for the full native implementation.
 
 ## Prerequisites
 
-> [!WARNING]
-> The full Log Analytics workbook requires Microsoft Defender XDR data to be ingested into Sentinel. Without that ingestion, do not rely on the full coverage matrix or summary. The **Data source** toggle offers a limited [Advanced Hunting view](#data-source-modes-log-analytics-vs-advanced-hunting), not equivalent functionality.
+### Existing workbook
 
-- A Microsoft Sentinel workspace.
-- Defender for Endpoint integration enabled.
-- `DeviceInfo`, `Heartbeat`, `SecurityEvent`, and `Syslog` available in Log Analytics for the full mode.
+- A Microsoft Sentinel workspace with `DeviceInfo`, `Heartbeat`, `SecurityEvent`, and `Syslog` available in Log Analytics.
 - Read access to the workspace and Azure resources used by the VM/DCR inventory.
+- **Data source = Log Analytics (Sentinel)** for the full existing coverage view.
+
+### Native XDR preview
+
+> [!WARNING]
+> The native XDR preview runs in the Microsoft Defender portal and requires a Microsoft Sentinel workspace connected to the unified experience. The existing Log Analytics workbook remains available for environments that ingest Defender XDR data into Sentinel.
+
+- Defender for Endpoint access, including native `DeviceInfo` data.
+- Microsoft Sentinel Reader role or higher for the selected workspace.
+- Azure resource read access for the workspace GUID lookup and VM/DCR inventory.
+- `Heartbeat`, `SecurityEvent`, and `Syslog` available in the connected Sentinel workspace.
 - AMA deployed on the machines expected to send telemetry.
-- For the limited Advanced Hunting mode: use the Microsoft Defender portal and have Defender XDR access in addition to Log Analytics read access.
+
+For access details, see [Advanced hunting with Microsoft Sentinel data in the Microsoft Defender portal](https://learn.microsoft.com/defender-xdr/advanced-hunting-microsoft-defender).
 
 ## Deployment and first use
 
-1. Open **Microsoft Sentinel Workbooks**.
-2. Select **Add Workbook → Advanced Editor**.
-3. Paste [Defender_vs_AMA.json](Defender_vs_AMA.json).
-4. Select your Sentinel workspace and leave **Data source = Log Analytics (Sentinel)** for the full dashboard.
-5. Confirm the summary, coverage matrix, and merged DCR view load, then save the workbook.
+### Existing workbook / fallback
 
-For the limited Advanced Hunting mode, open the workbook in the [Microsoft Defender portal](https://security.microsoft.com), select that mode, and edit **Table - MDE (Advanced Hunting)** to confirm **Data source = Advanced hunting**. The two tables require manual correlation as described below.
+If already deployed, continue using the existing workbook without changes. For a new deployment:
+
+1. Open **Microsoft Sentinel Workbooks** and select **Add Workbook → Advanced Editor**.
+2. Paste [Defender_vs_AMA.json](Defender_vs_AMA.json).
+3. Select your workspace and leave **Data source = Log Analytics (Sentinel)**.
+4. Confirm the results load, then save the workbook.
+
+### Native XDR preview
+
+1. Open **Microsoft Sentinel → Workbooks** in the [Microsoft Defender portal](https://security.microsoft.com).
+2. Select **Add Workbook → Advanced Editor**.
+3. Paste [Defender_vs_AMA_NativeXDR.json](Defender_vs_AMA_NativeXDR.json).
+4. Select the connected Sentinel workspace using the workbook's **Workspace** filter. No workspace is prefilled.
+5. Confirm the summary, coverage matrix, and merged DCR view load.
+6. Save under a separate name, such as **AMA vs Defender - Native XDR Preview**; do not overwrite your existing workbook.
+7. Validate the expected coverage with your own data and filters before adopting the preview in production.
+
+Importing the preview does not replace an existing workbook or change data ingestion configuration. If it fails or its results are unexpected, continue using your existing deployment.
 
 ### Initial filters
 
 - **Time range:** defaults to 7 days.
 - **Exclude Workstations:** defaults to Yes; change it to include workstations. Mobile devices remain excluded.
-- **Exclude Compliant Machines:** defaults to Yes (`MDE + AMA`). In the full mode, set it to No to see compliant devices too; a fully compliant selection can otherwise produce an empty matrix.
-- **AMA heartbeat seen:** select All, Yes, or No to focus on telemetry reporting in the full mode.
+- **Exclude Compliant Machines:** defaults to Yes (`MDE + AMA`). Set it to No to see compliant devices too; a fully compliant selection can otherwise produce an empty matrix.
+- **AMA heartbeat seen:** select All, Yes, or No to focus on telemetry reporting.
 - **OS platform:** use the text filter to narrow the results.
 - **VM name:** use the DCR inventory filter to locate specific machines.
 
 ## Understanding the results
 
-### Coverage categories in Log Analytics mode
+### Coverage categories
 
 | Category | Meaning |
 |----------|---------|
@@ -87,36 +108,18 @@ A machine can have AMA installed but send no heartbeat because it is powered off
 
 The final **Merge - MDEvsAMA + DCR** view cross-checks telemetry with Azure Resource Graph fields such as `hasAMAExt`, `amaExtVersion`, and `amaExtState`. Use those extension properties to check actual installation state for resources visible in the inventory. For example, `hasAMAExt = Yes` with `HeartbeatSeen = No` points to an installed but non-reporting agent.
 
-### Manual comparison in Advanced Hunting mode
-
-Compare `DeviceKey` in **Table - MDE (Advanced Hunting)** with `AMAKey` in **Table - AMA telemetry (Log Analytics)**:
-
-- In both tables: the device has MDE onboarding and a heartbeat.
-- In the Defender table only: the device is onboarded but has no matching heartbeat in the telemetry table.
-- In the telemetry table only: the device has a heartbeat but no matching device in the displayed Defender inventory.
-
-Interpret those matches within the selected time range and filters. This mode does not compute the unified `StatusCategory`.
-
 ## Troubleshooting and limitations
 
 | Symptom or limitation | What to check |
 |-----------------------|---------------|
 | Empty matrix | Check the workspace, time range, OS filter, and **Exclude Compliant Machines** setting before assuming there are no devices. |
-| No heartbeat | Review the reporting window, machine power state, network connectivity, AMA service, and DCR association. Cross-check extension state in the merged view when using Log Analytics mode. |
+| No heartbeat | Review the reporting window, machine power state, network connectivity, AMA service, and DCR association. Cross-check extension state in the merged view. |
 | No security logs | Windows is checked through `SecurityEvent`; Linux through `Syslog`. Review the relevant DCR and log-ingestion path. |
-| Missing tables or access failures | Check that the selected workspace contains the required tables and that you have read access. Full Log Analytics coverage also needs ingested `DeviceInfo`. |
+| `WorkspaceId` parameter message in the preview | Select the top-level workspace and allow its Azure Resource Graph lookup to resolve. Check Azure read permissions if it stays unresolved. |
+| Missing tables or access failures | Use a workspace connected to the Defender portal with the required Sentinel tables and permissions. These failures are not treated as zero telemetry. |
 | Incomplete OS names | Some AMA versions report only `Windows` rather than a full server OS name. A server-name filter can therefore exclude such rows. |
-| Native history beyond 30 days | Defender XDR normally retains 30 days of native data. Longer history depends on retained streamed data where configured. |
-
-**Limitations of this version's Advanced Hunting mode:**
-
-- The two tables require manual correlation; `StatusCategory` is not computed.
-- **Exclude Compliant Machines** and **AMA heartbeat seen** are not applied to that split-table view.
-- The summary tiles still depend on Log Analytics data; they are not a native Advanced Hunting summary.
-- The final DCR merged view is restricted to Log Analytics mode.
-- The experimental **Merge - MDE + AMA (Advanced Hunting)** step is disabled.
-
-These are limitations of this workbook implementation, not a general restriction on the capabilities of the unified Defender portal.
+| Native history beyond 30 days | Defender XDR normally retains 30 days of native data. Selecting a longer range does not create more history; longer history depends on retained streamed data where configured. |
+| Existing workbook's limited Advanced Hunting mode | It retains the older split-table implementation. Use the separate native preview for unified coverage, or the existing Log Analytics mode as the fallback. |
 
 ## How it works / technical details
 
@@ -130,15 +133,23 @@ These are limitations of this workbook implementation, not a general restriction
 | `Syslog` | Linux log ingestion |
 | Azure Resource Graph | VM/Arc inventory, AMA extensions, and DCR associations |
 
-In Log Analytics mode, **Table - MDEvsAMA** joins the four telemetry tables using normalized short device names. It adds the coverage classification and applies the workbook filters. The summary query produces counts, and **Merge - MDEvsAMA + DCR** combines the matrix with the ARG inventory.
+The coverage queries correlate devices using normalized short names, apply the selected filters, and return the summary and matrix. The final workbook merge combines the matrix with the ARG inventory.
 
-### Split-table Advanced Hunting implementation
+In the existing workbook's full mode, all four telemetry tables are queried in Log Analytics. The native preview uses the **Advanced Hunting** data source to correlate native Defender `DeviceInfo` (`Timestamp`) with selected Sentinel workspace tables (`TimeGenerated`). ARG remains the inventory source in both versions.
 
-- **Table - MDE (Advanced Hunting)** queries `DeviceInfo` with `Timestamp` and `queryType: advancedHunting`, projecting `DeviceName`, `DeviceKey`, `OSPlatform`, and `MDEStatus`.
-- **Table - AMA telemetry (Log Analytics)** queries `Heartbeat`, `SecurityEvent`, and `Syslog` with `TimeGenerated`, projecting the matching key, heartbeat/log indicators, and timestamps.
-- **Merge - MDE + AMA (Advanced Hunting)** retains the earlier merge attempt, but its `DataSourceMode == "__MergeDisabled__"` visibility condition prevents it from being displayed. It is not part of the working coverage view.
+### Native workspace binding and portability
 
-The standalone query is available separately in [Defender_AMA_coverage.kql](Defender_AMA_coverage.kql).
+The **Workspace** picker returns an Azure resource ID. A hidden, query-backed `WorkspaceId` parameter resolves its Log Analytics customer GUID through ARG and supplies it to Advanced Hunting's `selectedWorkspaceIds`. `crossComponentResources` alone does not scope Advanced Hunting queries. The coverage queries wait for the required GUID rather than silently using a default workspace.
+
+The distributed preview has **no prefilled workspace or workspace GUID**. Defender XDR data comes from the signed-in Defender tenant; the workspace picker scopes only Sentinel data. GUIDs in `id`, `key`, and merge identifiers are internal workbook control IDs, not tenant bindings.
+
+Portal exports can contain saved selections and cached values. Use the repository JSON as the portable template. Before sharing an edited/exported copy, remove saved workspace selections and cached GUID values, and keep parameter references rather than literal tenant-specific query scopes.
+
+### Native query ordering
+
+In the AMA-only branch, Sentinel telemetry joins run **before** the Defender exclusion and onboarding-status join. This preserves the coverage rules while avoiding the HTTP 500 (`ErrorCode: 9`) reproduced when a Sentinel join followed those cross-source operations. Both the matrix and summary queries use this ordering.
+
+The standalone [Defender_AMA_coverage.kql](Defender_AMA_coverage.kql) file is unchanged by the native workbook addition.
 
 ## Related resources
 
